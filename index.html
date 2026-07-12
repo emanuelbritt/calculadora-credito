@@ -503,7 +503,7 @@ function buildPlanRows(d,plans,monthTotals,maxMes){
         <div class="abono-input-wrap">
           <label>Abono extra:</label>
           <span class="pfx">$</span>
-          <input type="number" min="0" step="1000" value="${abonoVal||''}" placeholder="0" class="abono-input" data-debt="${d.id}" data-mi="${m}" inputmode="numeric">
+          <input type="number" min="0" max="999999999" step="1000" value="${abonoVal||''}" placeholder="0" class="abono-input" data-debt="${d.id}" data-mi="${m}" inputmode="numeric">
         </div>
       </td></tr>
     </tbody>`;
@@ -673,9 +673,10 @@ function attachListeners(d){
     el.addEventListener('change',e=>{
       if(!d.abonos)d.abonos={};
       const key=String(e.target.dataset.mi);
-      const val=parseFloat(e.target.value)||0;
-      if(val>0) d.abonos[key]=val;
-      else delete d.abonos[key];
+      let val=parseFloat(e.target.value)||0;
+      val=Math.max(0,Math.min(val,999999999)); // clamp
+      if(val>0){ d.abonos[key]=val; e.target.value=val; }
+      else{ delete d.abonos[key]; e.target.value=''; }
       guardar();rebuildDebt(d,'resumen');
     });
   });
@@ -777,8 +778,8 @@ const firebaseConfig={
     const appMod=await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js');
     const fsMod=await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
     const app=appMod.initializeApp(firebaseConfig);
-    // persistentLocalCache: funciona offline y sincroniza al volver la señal
-    const db=fsMod.initializeFirestore(app,{localCache:fsMod.persistentLocalCache()});
+    // Sin persistentLocalCache para evitar datos viejos cacheados
+    const db=fsMod.getFirestore(app);
     refDoc=fsMod.doc(db,'deudas','estado');
     fbSetDoc=fsMod.setDoc; fbGetDoc=fsMod.getDoc; fbOnSnapshot=fsMod.onSnapshot;
   }catch(e){
@@ -786,7 +787,7 @@ const firebaseConfig={
     setSync('err','Solo local');return;
   }
 
-  /* reemplazar guardar con versión Firebase + debounce */
+  /* debounce timer */
   let timer=null;
   guardar=()=>{
     estado.updatedAt=Date.now();
@@ -801,33 +802,45 @@ const firebaseConfig={
       }catch(e){
         setSync('err','Sin conexión');
       }
-      setTimeout(()=>{_savingLocally=false;},600);
-    },800);
+      setTimeout(()=>{_savingLocally=false;},800);
+    },1000);
   };
 
-  /* carga inicial: comparar timestamps */
+  /* carga inicial desde servidor (no caché) */
   try{
     const snap=await fbGetDoc(refDoc);
     if(snap.exists()){
       const remoto=snap.data();
-      if((remoto.updatedAt||0)>(estado.updatedAt||0)){
+      const tsLocal=estado.updatedAt||0;
+      const tsRemoto=remoto.updatedAt||0;
+
+      if(tsRemoto>tsLocal && Array.isArray(remoto.deudas) && remoto.deudas.length){
+        // Firebase tiene datos más nuevos → aplicar
         aplicarRemoto(remoto);
       } else {
+        // Local es más nuevo o igual → subir local a Firebase
         await fbSetDoc(refDoc,JSON.parse(JSON.stringify(estado)));
       }
     } else {
+      // Primera vez → subir local
       await fbSetDoc(refDoc,JSON.parse(JSON.stringify(estado)));
     }
     setSync('ok','En línea ✓');
   }catch(e){
+    console.warn('Error carga inicial Firebase:',e);
     setSync('err','Sin conexión — datos locales');
   }
 
-  /* listener en tiempo real — se activa cuando otro dispositivo guarda */
+  /* listener tiempo real — solo aplica si viene de OTRO dispositivo */
   fbOnSnapshot(refDoc,snap=>{
-    if(!snap.exists()||snap.metadata.hasPendingWrites||_savingLocally)return;
+    if(!snap.exists())return;
+    if(snap.metadata.hasPendingWrites)return; // es nuestro propio write
+    if(_savingLocally)return;                  // estamos en medio de un save
     const remoto=snap.data();
-    if((remoto.updatedAt||0)>(estado.updatedAt||0)){
+    if(!Array.isArray(remoto.deudas)||!remoto.deudas.length)return;
+    const tsRemoto=remoto.updatedAt||0;
+    const tsLocal=estado.updatedAt||0;
+    if(tsRemoto>tsLocal+500){ // margen de 500ms para evitar race conditions
       aplicarRemoto(remoto);
       setSync('ok','En línea ✓');
     }
@@ -843,6 +856,12 @@ function aplicarRemoto(remoto){
     activeSubs[d.id]=el?el.dataset.sub:'resumen';
   });
   estado=remoto;
+  // asegurar campos nuevos en deudas viejas
+  estado.deudas.forEach(d=>{
+    if(!d.paidMonths) d.paidMonths={};
+    if(!d.abonos)     d.abonos={};
+    if(!d.purchases)  d.purchases=[];
+  });
   estado.activaId=estado.deudas.find(p=>p.id===idActiva)?idActiva:estado.deudas[0].id;
   guardarLocal();
   renderTabs();
