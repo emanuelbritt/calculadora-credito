@@ -315,14 +315,26 @@ function escH(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').rep
 
 /* ── COLOR PALETTES ── */
 const PALETTES={
-  default:{name:'Naranja',main:'#C05A00',dk:'#8C3E00',lt:'#E87318',accent:'#F5C842',theme:'#8C3E00'},
-  azul:   {name:'Azul',   main:'#1A56B0',dk:'#0E3A7A',lt:'#2D7DD2',accent:'#7EC8F5',theme:'#0E3A7A'},
-  verde:  {name:'Verde',  main:'#1A7A3C',dk:'#0E5228',lt:'#2DA855',accent:'#A8E6BE',theme:'#0E5228'},
-  morado: {name:'Morado', main:'#6B2FA0',dk:'#481E6E',lt:'#8B45C8',accent:'#D4A8F5',theme:'#481E6E'},
-  rojo:   {name:'Rojo',   main:'#B52020',dk:'#7A1010',lt:'#D44040',accent:'#F5A0A0',theme:'#7A1010'},
-  teal:   {name:'Teal',   main:'#0E7A72',dk:'#0A5550',lt:'#1AA89E',accent:'#A0EDE8',theme:'#0A5550'},
-  cafe:   {name:'Café',   main:'#7A4A1A',dk:'#52300E',lt:'#A0652A',accent:'#E8C8A0',theme:'#52300E'},
-  gris:   {name:'Gris',   main:'#4A5568',dk:'#2D3748',lt:'#718096',accent:'#CBD5E0',theme:'#2D3748'},
+  default:  {name:'Naranja',     main:'#C05A00',dk:'#8C3E00',lt:'#E87318',accent:'#F5C842',theme:'#8C3E00'},
+  azul:     {name:'Azul',        main:'#1A56B0',dk:'#0E3A7A',lt:'#2D7DD2',accent:'#7EC8F5',theme:'#0E3A7A'},
+  verde:    {name:'Verde',       main:'#1A7A3C',dk:'#0E5228',lt:'#2DA855',accent:'#A8E6BE',theme:'#0E5228'},
+  morado:   {name:'Morado',      main:'#6B2FA0',dk:'#481E6E',lt:'#8B45C8',accent:'#D4A8F5',theme:'#481E6E'},
+  rojo:     {name:'Rojo',        main:'#B52020',dk:'#7A1010',lt:'#D44040',accent:'#F5A0A0',theme:'#7A1010'},
+  teal:     {name:'Teal',        main:'#0E7A72',dk:'#0A5550',lt:'#1AA89E',accent:'#A0EDE8',theme:'#0A5550'},
+  cafe:     {name:'Café',        main:'#7A4A1A',dk:'#52300E',lt:'#A0652A',accent:'#E8C8A0',theme:'#52300E'},
+  gris:     {name:'Gris',        main:'#4A5568',dk:'#2D3748',lt:'#718096',accent:'#CBD5E0',theme:'#2D3748'},
+  rosa:     {name:'Rosa',        main:'#C2185B',dk:'#880E4F',lt:'#E91E8C',accent:'#F8BBD9',theme:'#880E4F'},
+  salmon:   {name:'Salmón',      main:'#D2552A',dk:'#9C3520',lt:'#E8743E',accent:'#FBCAB5',theme:'#9C3520'},
+  azulClaro:{name:'Azul Claro',  main:'#0277BD',dk:'#01579B',lt:'#039BE5',accent:'#B3E5FC',theme:'#01579B'},
+  limon:    {name:'Limón',       main:'#6D8B00',dk:'#4A5F00',lt:'#8DB000',accent:'#E6F5A0',theme:'#4A5F00'},
+  indigo:   {name:'Índigo',      main:'#303F9F',dk:'#1A237E',lt:'#3F51B5',accent:'#C5CAE9',theme:'#1A237E'},
+  cian:     {name:'Cian',        main:'#00838F',dk:'#006064',lt:'#00ACC1',accent:'#B2EBF2',theme:'#006064'},
+  oliva:    {name:'Oliva',       main:'#5D7A21',dk:'#3D5214',lt:'#7A9C2E',accent:'#D5E8A0',theme:'#3D5214'},
+  granate:  {name:'Granate',     main:'#880E4F',dk:'#560027',lt:'#AD1457',accent:'#F8BBD9',theme:'#560027'},
+  ocre:     {name:'Ocre',        main:'#C07800',dk:'#8C5500',lt:'#E09A00',accent:'#FFE082',theme:'#8C5500'},
+  pizarra:  {name:'Pizarra',     main:'#37474F',dk:'#263238',lt:'#546E7A',accent:'#CFD8DC',theme:'#263238'},
+  coral:    {name:'Coral',       main:'#E53935',dk:'#B71C1C',lt:'#EF5350',accent:'#FFCDD2',theme:'#B71C1C'},
+  aguamarina:{name:'Aguamarina', main:'#00695C',dk:'#004D40',lt:'#00897B',accent:'#B2DFDB',theme:'#004D40'},
 };
 
 function applyTheme(colorKey){
@@ -381,17 +393,15 @@ function parseCOP(str){
 }
 
 function attachMoneyInput(input){
-  input.addEventListener('input',e=>{
-    const raw=e.target.value;
-    const cursor=e.target.selectionStart;
-    const formatted=formatCOP(raw);
-    e.target.value=formatted;
-    // keep cursor roughly at end
-  });
+  // Only format on blur — don't interfere while typing
   input.addEventListener('blur',e=>{
     const val=parseCOP(e.target.value);
-    if(val>0) e.target.value=formatCOP(String(val));
-    else e.target.value='';
+    e.target.value=val>0?formatCOP(String(val)):'';
+  });
+  // On focus: show raw number so user can edit easily
+  input.addEventListener('focus',e=>{
+    const val=parseCOP(e.target.value);
+    e.target.value=val>0?String(Math.round(val)):'';
   });
 }
 
@@ -692,12 +702,6 @@ function buildPanel(d,activeSub){
         <span style="font-size:.72rem;color:var(--muted)">%</span>
         <span class="hint">· mensual: <strong>${pct(im*100)}</strong></span>
       </div>
-      <div class="color-picker-section">
-        <label>Color de la tarjeta</label>
-        <div class="color-swatches">
-          ${Object.entries(PALETTES).map(([key,p])=>`<div class="color-swatch${(d.color||'default')===key?' selected':''}" data-debt="${d.id}" data-color="${key}" style="background:${p.main}" title="${p.name}"></div>`).join('')}
-        </div>
-      </div>
     </div>
     <div class="card">
       <div class="card-head">Cobros adicionales mensuales</div>
@@ -741,8 +745,15 @@ function buildPanel(d,activeSub){
       <div class="card-head">Plan de pagos mes a mes</div>
       <div class="table-wrap"><table class="plan-table">${buildPlanRows(d,plans,monthTotals,maxMes)}</table></div>
       <p class="note" style="padding:.45rem .9rem">Marca ✓ los meses ya pagados.</p>
-    </div>`:''}`;
-
+    </div>`:''}
+    <div class="card">
+      <div class="card-head">Color de la tarjeta</div>
+      <div class="color-picker-section">
+        <div class="color-swatches">
+          ${Object.entries(PALETTES).map(([key,p])=>`<div class="color-swatch${(d.color||'default')===key?' selected':''}" data-debt="${d.id}" data-color="${key}" style="background:${p.main}" title="${p.name}"></div>`).join('')}
+        </div>
+      </div>
+    </div>`;
   const purchaseCards=(d.purchases||[]).map(p=>{
     const rows=amortizePurchase(p.monto,p.cuotas,d.ea,p.conInteres);
     const cuotaPreview=rows[0]?.cuotaActual||0;
