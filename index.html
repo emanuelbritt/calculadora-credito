@@ -595,6 +595,7 @@ function switchTab(id){
   estado.activaId=id;
   const d=estado.deudas.find(x=>x.id===id);
   if(d) applyTheme(d.color||'default');
+  guardarLocal(); // persist active tab immediately
   renderTabs();
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   const t=document.getElementById('panel-'+id);if(t)t.classList.add('active');
