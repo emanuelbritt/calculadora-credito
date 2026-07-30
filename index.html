@@ -199,6 +199,31 @@ input:focus,button:focus{outline:2px solid var(--org-lt);outline-offset:1px}
 
 .note{font-size:.67rem;color:var(--muted);line-height:1.5}
 
+/* ── COLOR PICKER ── */
+.color-picker-section{padding:.65rem .9rem;border-top:1px solid var(--line)}
+.color-picker-section label{font-size:.68rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:block;margin-bottom:.45rem}
+.color-swatches{display:flex;flex-wrap:wrap;gap:.4rem}
+.color-swatch{width:28px;height:28px;border-radius:50%;border:2.5px solid transparent;cursor:pointer;transition:transform .15s,border-color .15s;flex-shrink:0}
+.color-swatch:hover{transform:scale(1.15)}
+.color-swatch.selected{border-color:var(--ink);transform:scale(1.15)}
+.color-swatch.selected::after{content:'✓';display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:.65rem;font-weight:900;color:inherit}
+
+/* ── CONFIRM DIALOG ── */
+.confirm-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:500;display:flex;align-items:center;justify-content:center;padding:1.5rem}
+.confirm-overlay.hidden{display:none}
+.confirm-box{background:#fff;border-radius:18px;padding:1.4rem 1.2rem 1.1rem;max-width:300px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,.25);text-align:center}
+.confirm-box h3{font-size:.95rem;font-weight:800;color:var(--ink);margin-bottom:.4rem}
+.confirm-box p{font-size:.78rem;color:var(--muted);margin-bottom:1rem;line-height:1.45}
+.confirm-btns{display:flex;gap:.6rem}
+.confirm-btns button{flex:1;padding:.6rem;border:none;border-radius:10px;font-size:.82rem;font-weight:800;cursor:pointer;font-family:inherit}
+.confirm-cancel{background:var(--line);color:var(--ink)}
+.confirm-delete{background:var(--danger);color:#fff}
+@media(prefers-color-scheme:dark){
+  .confirm-box{background:#221508;color:var(--ink)}
+  .confirm-cancel{background:#3A2810;color:var(--ink)}
+}
+
+
 /* ══════════════════════════════════════════
    DARK MODE
 ══════════════════════════════════════════ */
@@ -244,6 +269,18 @@ input:focus,button:focus{outline:2px solid var(--org-lt);outline-offset:1px}
 </head>
 <body>
 
+
+<div class="confirm-overlay hidden" id="confirmOverlay">
+  <div class="confirm-box">
+    <h3>¿Eliminar tarjeta?</h3>
+    <p id="confirmMsg">Esta acción no se puede deshacer.</p>
+    <div class="confirm-btns">
+      <button class="confirm-cancel" id="confirmCancel">Cancelar</button>
+      <button class="confirm-delete" id="confirmOk">Eliminar</button>
+    </div>
+  </div>
+</div>
+
 <div class="loading-overlay" id="loadingOverlay">
   <div class="loading-spinner"></div>
   <p>Cargando deudas...</p>
@@ -274,6 +311,89 @@ function cop(n){return '$'+Math.round(n).toLocaleString('es-CO')}
 function pct(n){return n.toFixed(4)+'%'}
 function monthlyRate(ea){return Math.pow(1+ea/100,1/12)-1}
 function escH(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+
+
+/* ── COLOR PALETTES ── */
+const PALETTES={
+  default:{name:'Naranja',main:'#C05A00',dk:'#8C3E00',lt:'#E87318',accent:'#F5C842',theme:'#8C3E00'},
+  azul:   {name:'Azul',   main:'#1A56B0',dk:'#0E3A7A',lt:'#2D7DD2',accent:'#7EC8F5',theme:'#0E3A7A'},
+  verde:  {name:'Verde',  main:'#1A7A3C',dk:'#0E5228',lt:'#2DA855',accent:'#A8E6BE',theme:'#0E5228'},
+  morado: {name:'Morado', main:'#6B2FA0',dk:'#481E6E',lt:'#8B45C8',accent:'#D4A8F5',theme:'#481E6E'},
+  rojo:   {name:'Rojo',   main:'#B52020',dk:'#7A1010',lt:'#D44040',accent:'#F5A0A0',theme:'#7A1010'},
+  teal:   {name:'Teal',   main:'#0E7A72',dk:'#0A5550',lt:'#1AA89E',accent:'#A0EDE8',theme:'#0A5550'},
+  cafe:   {name:'Café',   main:'#7A4A1A',dk:'#52300E',lt:'#A0652A',accent:'#E8C8A0',theme:'#52300E'},
+  gris:   {name:'Gris',   main:'#4A5568',dk:'#2D3748',lt:'#718096',accent:'#CBD5E0',theme:'#2D3748'},
+};
+
+function applyTheme(colorKey){
+  const p=PALETTES[colorKey]||PALETTES.default;
+  const root=document.documentElement.style;
+  root.setProperty('--org',   p.main);
+  root.setProperty('--org-dk',p.dk);
+  root.setProperty('--org-lt',p.lt);
+  root.setProperty('--yel',   p.accent);
+  // update topbar gradient
+  const topbar=document.querySelector('.topbar');
+  if(topbar) topbar.style.background=`linear-gradient(135deg,${p.dk} 0%,${p.main} 60%,${p.lt} 100%)`;
+  // update tab-bar bg
+  const tabbar=document.getElementById('tabBar');
+  if(tabbar) tabbar.style.background=p.dk;
+  // update theme-color meta
+  const tm=document.querySelector('meta[name="theme-color"]');
+  if(tm) tm.setAttribute('content',p.theme);
+  // update active tab color text
+  document.querySelectorAll('.tab.active').forEach(t=>t.style.color=p.dk);
+  document.querySelectorAll('.sub-btn.active').forEach(b=>{b.style.color=p.dk;b.style.borderBottomColor=p.accent;});
+}
+
+/* ── FORMAT MONEY (Colombia: puntos de miles, coma decimal, apóstrofe millones) ── */
+function formatCOP(raw){
+  // raw: string being typed
+  raw=String(raw).replace(/[^0-9,\.]/g,'');
+  // treat both '.' and ',' as decimal separator — take last one
+  const lastComma=raw.lastIndexOf(',');
+  const lastDot=raw.lastIndexOf('.');
+  let intPart='',decPart='';
+  if(lastComma===-1&&lastDot===-1){
+    intPart=raw;
+  } else {
+    const sepIdx=Math.max(lastComma,lastDot);
+    intPart=raw.slice(0,sepIdx).replace(/[,\.]/g,'');
+    decPart=raw.slice(sepIdx+1).replace(/[,\.]/g,'').slice(0,2);
+  }
+  intPart=intPart.replace(/^0+(?=\d)/,''); // remove leading zeros
+  const num=parseInt(intPart||'0',10);
+  let formatted='';
+  if(num>=1000000){
+    const mil=Math.floor(num/1000000);
+    const rest=num%1000000;
+    formatted=mil+"'"+String(rest).padStart(6,'0').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  } else {
+    formatted=num.toLocaleString('de-DE').replace(/\./g,'.'); // german uses . for thousands
+  }
+  if(decPart) formatted+=','+decPart;
+  return formatted;
+}
+function parseCOP(str){
+  // remove formatting, return number
+  str=String(str).replace(/'/g,'').replace(/\./g,'').replace(',','.');
+  return parseFloat(str)||0;
+}
+
+function attachMoneyInput(input){
+  input.addEventListener('input',e=>{
+    const raw=e.target.value;
+    const cursor=e.target.selectionStart;
+    const formatted=formatCOP(raw);
+    e.target.value=formatted;
+    // keep cursor roughly at end
+  });
+  input.addEventListener('blur',e=>{
+    const val=parseCOP(e.target.value);
+    if(val>0) e.target.value=formatCOP(String(val));
+    else e.target.value='';
+  });
+}
 
 function setSync(state, label){
   const dot=document.getElementById('syncDot');
@@ -388,20 +508,35 @@ function consolidate(d){
    STATE  — carga local primero
 ══════════════════════════════════════════ */
 const LS_KEY='calc-deudas-state';
+const LS_VER='calc-deudas-v2'; // bump this to reset corrupted state
 let estado={deudas:[],activaId:null,updatedAt:0};
 let _savingLocally=false;
 
 function cargarLocal(){
   try{
+    // check version — if first time on v2, clear old state
+    if(!localStorage.getItem(LS_VER)){
+      localStorage.removeItem(LS_KEY);
+      localStorage.setItem(LS_VER,'1');
+    }
     const raw=localStorage.getItem(LS_KEY);
-    if(raw){const parsed=JSON.parse(raw);if(parsed&&Array.isArray(parsed.deudas))estado=parsed;}
-  }catch(e){}
+    if(raw){
+      const parsed=JSON.parse(raw);
+      if(parsed&&Array.isArray(parsed.deudas)) estado=parsed;
+    }
+  }catch(e){ localStorage.removeItem(LS_KEY); }
+  // ensure all debts have required fields
+  estado.deudas.forEach(d=>{
+    if(!d.paidMonths) d.paidMonths={};
+    if(!d.abonos)     d.abonos={};
+    if(!d.purchases)  d.purchases=[];
+  });
   if(!estado.deudas.length){
     const demo=createDebt('Mi tarjeta');
     estado.deudas.push(demo);
     estado.activaId=demo.id;
   }
-  if(!estado.activaId&&estado.deudas.length)estado.activaId=estado.deudas[0].id;
+  if(!estado.activaId&&estado.deudas.length) estado.activaId=estado.deudas[0].id;
 }
 function guardarLocal(){
   try{localStorage.setItem(LS_KEY,JSON.stringify(estado));}catch(e){}
@@ -416,10 +551,10 @@ let guardar=()=>{ estado.updatedAt=Date.now(); guardarLocal(); };
 function createDebt(name){
   return{id:uid(),name:name||'Nueva tarjeta',ea:28.14,
     tieneCuotaManejo:false,cuotaManejo:0,tieneSeguro:false,seguro:0,
-    purchases:[],paidMonths:{},abonos:{}};
+    purchases:[],paidMonths:{},abonos:{},color:'default'};
 }
 function createPurchase(desc,monto,cuotas,conInteres){
-  return{id:uid(),desc:desc||'Compra',monto:monto||100000,cuotas:cuotas||1,conInteres:!!conInteres};
+  return{id:uid(),desc:desc||'',monto:monto||0,cuotas:cuotas||1,conInteres:!!conInteres};
 }
 function debtById(id){return estado.deudas.find(d=>d.id===id)}
 
@@ -435,14 +570,22 @@ function renderTabs(){
     const sp=document.createElement('span');sp.textContent=d.name||'Tarjeta';btn.appendChild(sp);
     if(estado.deudas.length>1){
       const del=document.createElement('button');del.className='del-btn';del.innerHTML='✕';
-      del.onclick=e=>{e.stopPropagation();removeDebt(d.id)};btn.appendChild(del);
+      del.onclick=e=>{
+        e.stopPropagation();
+        // Only show confirm if this is the ACTIVE tab
+        if(estado.activaId!==d.id)return;
+        showConfirm('¿Eliminar "'+d.name+'"?','Esta tarjeta y todas sus compras se eliminarán.',()=>removeDebt(d.id));
+      };btn.appendChild(del);
     }
     btn.addEventListener('click',()=>switchTab(d.id));
     bar.insertBefore(btn,addBtn);
   });
 }
 function switchTab(id){
-  estado.activaId=id;renderTabs();
+  estado.activaId=id;
+  const d=estado.deudas.find(x=>x.id===id);
+  if(d) applyTheme(d.color||'default');
+  renderTabs();
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   const t=document.getElementById('panel-'+id);if(t)t.classList.add('active');
 }
@@ -452,6 +595,21 @@ function removeDebt(id){
   if(estado.activaId===id)estado.activaId=estado.deudas[Math.max(0,idx-1)]?.id||estado.deudas[0]?.id;
   guardar();renderTabs();rebuildAll();
 }
+
+let _confirmCb=null;
+function showConfirm(title,msg,cb){
+  _confirmCb=cb;
+  document.getElementById('confirmMsg').textContent=msg;
+  document.querySelector('.confirm-box h3').textContent=title;
+  document.getElementById('confirmOverlay').classList.remove('hidden');
+}
+document.getElementById('confirmCancel').addEventListener('click',()=>{
+  document.getElementById('confirmOverlay').classList.add('hidden');_confirmCb=null;
+});
+document.getElementById('confirmOk').addEventListener('click',()=>{
+  document.getElementById('confirmOverlay').classList.add('hidden');
+  if(_confirmCb){_confirmCb();_confirmCb=null;}
+});
 
 /* ── progress ── */
 function updateProgress(d){
@@ -534,6 +692,12 @@ function buildPanel(d,activeSub){
         <span style="font-size:.72rem;color:var(--muted)">%</span>
         <span class="hint">· mensual: <strong>${pct(im*100)}</strong></span>
       </div>
+      <div class="color-picker-section">
+        <label>Color de la tarjeta</label>
+        <div class="color-swatches">
+          ${Object.entries(PALETTES).map(([key,p])=>`<div class="color-swatch${(d.color||'default')===key?' selected':''}" data-debt="${d.id}" data-color="${key}" style="background:${p.main}" title="${p.name}"></div>`).join('')}
+        </div>
+      </div>
     </div>
     <div class="card">
       <div class="card-head">Cobros adicionales mensuales</div>
@@ -543,7 +707,7 @@ function buildPanel(d,activeSub){
       </div>
       <div class="extra-amount${d.tieneCuotaManejo?'':' hidden'}">
         <label>Valor mensual</label><span class="pfx">$</span>
-        <input type="number" value="${d.cuotaManejo}" min="0" step="100" data-debt="${d.id}" data-field="cuotaManejo" inputmode="numeric">
+        <input type="text" inputmode="numeric" value="${d.cuotaManejo>0?formatCOP(String(d.cuotaManejo)):''}" placeholder="0" data-debt="${d.id}" data-field="cuotaManejo" class="money-input extra-money-input">
         <span class="hint">sin IVA</span>
       </div>
       <div class="toggle-row">
@@ -552,7 +716,7 @@ function buildPanel(d,activeSub){
       </div>
       <div class="extra-amount${d.tieneSeguro?'':' hidden'}">
         <label>Valor mensual</label><span class="pfx">$</span>
-        <input type="number" value="${d.seguro}" min="0" step="100" data-debt="${d.id}" data-field="seguro" inputmode="numeric">
+        <input type="text" inputmode="numeric" value="${d.seguro>0?formatCOP(String(d.seguro)):''}" placeholder="0" data-debt="${d.id}" data-field="seguro" class="money-input extra-money-input">
         <span class="hint">ver extracto</span>
       </div>
     </div>
@@ -589,7 +753,7 @@ function buildPanel(d,activeSub){
       </div>
       <div class="purchase-body">
         <div class="pf"><label>Monto</label>
-          <div class="pf-row"><span class="pfx">$</span><input type="number" value="${p.monto}" min="1000" step="1000" data-debt="${d.id}" data-pid="${p.id}" data-pf="monto" inputmode="numeric"></div>
+          <div class="pf-row"><span class="pfx">$</span><input type="text" inputmode="numeric" value="${p.monto>0?formatCOP(String(p.monto)):''}" placeholder="Monto" data-debt="${d.id}" data-pid="${p.id}" data-pf="monto" class="money-input"></div>
         </div>
         <div class="pf"><label>Cuotas</label>
           <div class="pf-row"><input type="number" value="${p.cuotas}" min="1" max="60" step="1" style="width:65px" data-debt="${d.id}" data-pid="${p.id}" data-pf="cuotas" inputmode="numeric"><span style="font-size:.7rem;color:var(--muted);margin-left:.2rem">meses</span></div>
@@ -623,6 +787,9 @@ function buildPanel(d,activeSub){
 
 /* ── rebuild ── */
 function rebuildAll(){
+  // apply active debt's theme
+  const actD=estado.deudas.find(d=>d.id===estado.activaId);
+  if(actD) applyTheme(actD.color||'default');
   const container=document.getElementById('panels');
   const activeSubs={};
   estado.deudas.forEach(d=>{
@@ -699,22 +866,43 @@ function attachListeners(d){
       if(p){p.desc=e.target.value||'Compra';guardar();rebuildDebt(d,'compras');}
     });
   });
-  panel.querySelectorAll('input[type="number"][data-field]').forEach(el=>{
+  panel.querySelectorAll('input[data-field]').forEach(el=>{
+    if(el.classList.contains('extra-money-input')){
+      el.addEventListener('change',e=>{
+        const field=e.target.dataset.field;
+        let val=parseCOP(e.target.value);val=Math.max(0,val);
+        d[field]=val;e.target.value=val>0?formatCOP(String(val)):'';
+        guardar();rebuildDebt(d);
+      });
+      return;
+    }
+    if(el.type==='checkbox'||el.type==='text')return;
     el.addEventListener('change',e=>{
       const field=e.target.dataset.field;
       let val=parseFloat(e.target.value);if(isNaN(val))return;
       if(field==='ea')val=Math.max(0.01,Math.min(80,val));
-      if(field==='cuotaManejo'||field==='seguro')val=Math.max(0,val);
       d[field]=val;e.target.value=field==='ea'?val.toFixed(2):val;
       guardar();rebuildDebt(d);
     });
   });
-  panel.querySelectorAll('input[type="number"][data-pf]').forEach(el=>{
+  panel.querySelectorAll('input[data-pf]').forEach(el=>{
+    // skip money-input (monto) — handled by change on blur via attachMoneyInput + separate listener below
+    if(el.classList.contains('money-input')&&el.dataset.pf==='monto'){
+      el.addEventListener('change',e=>{
+        const p=d.purchases.find(x=>x.id===e.target.dataset.pid);if(!p)return;
+        let val=parseCOP(e.target.value);
+        if(val<0)val=0;
+        p.monto=val;
+        e.target.value=val>0?formatCOP(String(val)):'';
+        guardar();rebuildDebt(d,'compras');
+      });
+      return;
+    }
     el.addEventListener('change',e=>{
       const p=d.purchases.find(x=>x.id===e.target.dataset.pid);if(!p)return;
       const pf=e.target.dataset.pf;
+      if(pf==='monto')return; // handled above
       let val=parseFloat(e.target.value);if(isNaN(val))return;
-      if(pf==='monto')val=Math.max(1000,val);
       if(pf==='cuotas')val=Math.max(1,Math.min(60,Math.round(val)));
       p[pf]=val;e.target.value=val;guardar();rebuildDebt(d,'compras');
     });
@@ -723,7 +911,7 @@ function attachListeners(d){
     el.addEventListener('click',e=>{
       const debt=debtById(e.target.dataset.debt);if(!debt)return;
       if(!debt.purchases)debt.purchases=[];
-      debt.purchases.push(createPurchase('Compra '+(debt.purchases.length+1),100000,1,false));
+      debt.purchases.push(createPurchase('',0,1,false));
       guardar();rebuildDebt(debt,'compras');
       setTimeout(()=>{
         const inputs=document.querySelectorAll(`#purchase-list-${debt.id} input[type="text"]`);
@@ -736,6 +924,23 @@ function attachListeners(d){
       const debt=debtById(e.target.dataset.debt);const pid=e.target.dataset.pid;
       if(debt){debt.purchases=debt.purchases.filter(p=>p.id!==pid);guardar();rebuildDebt(debt,'compras');}
     });
+  });
+
+  // Color swatches
+  panel.querySelectorAll('.color-swatch').forEach(el=>{
+    el.addEventListener('click',e=>{
+      const colorKey=e.target.dataset.color;
+      d.color=colorKey;
+      applyTheme(colorKey);
+      guardar();
+      // update swatch selected state without full rebuild
+      panel.querySelectorAll('.color-swatch').forEach(s=>s.classList.toggle('selected',s.dataset.color===colorKey));
+    });
+  });
+
+  // Money inputs (monto de compra)
+  panel.querySelectorAll('input.money-input').forEach(el=>{
+    attachMoneyInput(el);
   });
 }
 
