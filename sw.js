@@ -1,4 +1,4 @@
-const CACHE = 'calc-deudas-v3';
+const CACHE = 'calc-deudas-v4';
 const ASSETS = ['./index.html', './manifest.json', './icon-192.png', './icon-512.png', './favicon.png', './icon-180.png'];
 
 self.addEventListener('install', e => {

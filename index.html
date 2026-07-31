@@ -199,6 +199,43 @@ input:focus,button:focus{outline:2px solid var(--org-lt);outline-offset:1px}
 
 .note{font-size:.67rem;color:var(--muted);line-height:1.5}
 
+/* ── GLOBAL PAYMENT BANNER ── */
+.global-banner{background:linear-gradient(135deg,var(--org-dk),var(--org));padding:.7rem 1rem .75rem;max-width:520px;margin:0 auto}
+.global-banner-title{font-size:.62rem;font-weight:800;color:rgba(255,255,255,.7);text-transform:uppercase;letter-spacing:.12em;margin-bottom:.4rem}
+.global-cards{display:flex;flex-direction:column;gap:.35rem}
+.global-card{background:rgba(255,255,255,.13);border-radius:10px;padding:.45rem .75rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.global-card-left{display:flex;flex-direction:column;gap:.08rem}
+.global-card-name{font-size:.72rem;font-weight:800;color:#fff}
+.global-card-date{font-size:.62rem;color:rgba(255,255,255,.75)}
+.global-card-date.urgent{color:#FFE082;font-weight:700}
+.global-card-date.overdue{color:#FF8A80;font-weight:700}
+.global-card-amount{font-size:.9rem;font-weight:800;color:#fff;font-family:'Courier New',monospace;white-space:nowrap}
+.global-card-amount.paid{color:#69F0AE;text-decoration:line-through;opacity:.7}
+.global-total-row{display:flex;justify-content:space-between;align-items:center;margin-top:.4rem;padding-top:.4rem;border-top:1px solid rgba(255,255,255,.2)}
+.global-total-label{font-size:.72rem;color:rgba(255,255,255,.8);font-weight:700}
+.global-total-amt{font-size:1rem;font-weight:800;color:#fff;font-family:'Courier New',monospace}
+.global-empty{font-size:.75rem;color:rgba(255,255,255,.6);text-align:center;padding:.3rem 0}
+
+/* ── FECHAS CARD ── */
+.fechas-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem .75rem;padding:.7rem .9rem .8rem}
+.fecha-field{display:flex;flex-direction:column;gap:.22rem}
+.fecha-field label{font-size:.65rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.fecha-field input[type="number"]{width:100%;padding:.28rem .4rem;border:1.5px solid var(--line);border-radius:8px;font-size:.88rem;font-weight:700;color:var(--org-dk);font-family:'Courier New',monospace;text-align:center;background:var(--paper)}
+.fecha-field input[type="number"]:focus{outline:2px solid var(--org-lt);border-color:transparent}
+.fecha-field .fecha-hint{font-size:.62rem;color:var(--muted)}
+.fecha-tipo-row{grid-column:1/-1;display:flex;align-items:center;gap:.5rem;padding-top:.1rem}
+.fecha-tipo-row label{font-size:.73rem;font-weight:700;color:var(--ink)}
+.fecha-tipo-row select{flex:1;padding:.26rem .4rem;border:1.5px solid var(--line);border-radius:8px;font-size:.8rem;color:var(--ink);background:var(--paper);font-family:inherit}
+.proxima-row{grid-column:1/-1;background:var(--navy-faint,#e8eef6);border-radius:8px;padding:.38rem .6rem;font-size:.73rem;color:var(--org-dk);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.proxima-row span:last-child{font-family:'Courier New',monospace}
+
+@media(prefers-color-scheme:dark){
+  .global-banner{background:linear-gradient(135deg,#1A0A00,#3A1800)}
+  .fecha-field input[type="number"],.fecha-tipo-row select{background:#2A1C0A;border-color:#3A2810;color:#F5E6D0}
+  .proxima-row{background:#2A1C0A;color:#F5C060}
+}
+
+
 /* ── COLOR PICKER ── */
 .color-picker-section{padding:.65rem .9rem;border-top:1px solid var(--line)}
 .color-picker-section label{font-size:.68rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:block;margin-bottom:.45rem}
@@ -297,6 +334,7 @@ input:focus,button:focus{outline:2px solid var(--org-lt);outline-offset:1px}
   </div>
 </div>
 
+<div class="global-banner" id="globalBanner"></div>
 <div class="tab-bar" id="tabBar">
   <button class="add-tab-btn" id="addTabBtn">＋</button>
 </div>
@@ -403,6 +441,118 @@ function attachMoneyInput(input){
     const val=parseCOP(e.target.value);
     e.target.value=val>0?String(Math.round(val)):'';
   });
+}
+
+
+/* ── DATE UTILITIES ── */
+function hoy(){ return new Date(); }
+
+function proximaFechaDesde(dia, desde){
+  if(!dia) return null;
+  const d = new Date(desde);
+  let intento = new Date(d.getFullYear(), d.getMonth(), dia);
+  if(intento <= d) intento = new Date(d.getFullYear(), d.getMonth()+1, dia);
+  return intento;
+}
+
+function proximoPagoDeuda(d){
+  if(!d.diaPago) return null;
+  const hoyD = hoy();
+  if(d.tipoFecha==='especifica' && d.proximoPago){
+    const f = new Date(d.proximoPago);
+    return f >= hoyD ? f : proximaFechaDesde(f.getDate(), hoyD);
+  }
+  return proximaFechaDesde(d.diaPago, hoyD);
+}
+
+function diasRestantes(fecha){
+  if(!fecha) return null;
+  const diff = fecha - hoy();
+  return Math.ceil(diff/(1000*60*60*24));
+}
+
+function fmtFecha(fecha){
+  if(!fecha) return '—';
+  return fecha.toLocaleDateString('es-CO',{day:'numeric',month:'short',year:'numeric'});
+}
+
+function montoProximoPago(d){
+  // sum of this month's cuotas from consolidate
+  const {monthTotals} = consolidate(d);
+  if(!monthTotals.length) return 0;
+  // find the first unpaid month
+  for(let m=0; m<monthTotals.length; m++){
+    if(!d.paidMonths || !d.paidMonths[String(m)]) return monthTotals[m].totalConExtras;
+  }
+  return 0; // all paid
+}
+
+function renderGlobalBanner(){
+  const banner = document.getElementById('globalBanner');
+  if(!banner) return;
+  const deudas = estado.deudas;
+  if(!deudas.length){ banner.innerHTML=''; return; }
+
+  let totalMes = 0;
+  const grupos = {}; // group by payment date string
+
+  deudas.forEach(d=>{
+    const proxFecha = proximoPagoDeuda(d);
+    const monto = montoProximoPago(d);
+    if(!monto) return; // fully paid
+    const key = proxFecha ? fmtFecha(proxFecha) : 'Sin fecha';
+    if(!grupos[key]) grupos[key]={fecha:proxFecha, deudas:[]};
+    grupos[key].deudas.push({d, monto});
+    totalMes += monto;
+  });
+
+  const entries = Object.entries(grupos).sort((a,b)=>{
+    if(!a[1].fecha) return 1;
+    if(!b[1].fecha) return -1;
+    return a[1].fecha - b[1].fecha;
+  });
+
+  if(!entries.length){
+    banner.innerHTML=`<div class="global-banner"><div class="global-empty">✅ Sin pagos pendientes este mes</div></div>`;
+    return;
+  }
+
+  const actD = deudas.find(d=>d.id===estado.activaId);
+  const p = PALETTES[actD?.color||'default']||PALETTES.default;
+
+  let html=`<div class="global-banner" style="background:linear-gradient(135deg,${p.dk},${p.main})">`;
+  html+=`<div class="global-banner-title">📅 Próximos pagos</div>`;
+  html+=`<div class="global-cards">`;
+
+  entries.forEach(([fechaStr, grupo])=>{
+    const dias = diasRestantes(grupo.fecha);
+    const urgente = dias !== null && dias <= 5 && dias >= 0;
+    const vencida = dias !== null && dias < 0;
+    const fechaLabel = grupo.fecha
+      ? (dias===0 ? '¡Hoy!' : dias===1 ? 'Mañana' : vencida ? `Venció hace ${Math.abs(dias)}d` : `En ${dias} días · ${fechaStr}`)
+      : fechaStr;
+
+    grupo.deudas.forEach(({d, monto})=>{
+      const allPaid = !montoProximoPago(d);
+      html+=`<div class="global-card">
+        <div class="global-card-left">
+          <span class="global-card-name">${escH(d.name)}</span>
+          <span class="global-card-date${urgente?' urgent':vencida?' overdue':''}">${fechaLabel}</span>
+        </div>
+        <span class="global-card-amount${allPaid?' paid':''}">${cop(monto)}</span>
+      </div>`;
+    });
+  });
+
+  html+=`</div>`;
+  if(totalMes>0){
+    html+=`<div class="global-total-row">
+      <span class="global-total-label">Total este período</span>
+      <span class="global-total-amt">${cop(totalMes)}</span>
+    </div>`;
+  }
+  html+=`</div>`;
+  banner.innerHTML=html;
 }
 
 function setSync(state, label){
@@ -537,9 +687,12 @@ function cargarLocal(){
   }catch(e){ localStorage.removeItem(LS_KEY); }
   // ensure all debts have required fields
   estado.deudas.forEach(d=>{
-    if(!d.paidMonths) d.paidMonths={};
-    if(!d.abonos)     d.abonos={};
-    if(!d.purchases)  d.purchases=[];
+    if(!d.paidMonths)   d.paidMonths={};
+    if(!d.abonos)       d.abonos={};
+    if(!d.purchases)    d.purchases=[];
+    if(d.diaCorte===undefined) d.diaCorte=null;
+    if(d.diaPago===undefined)  d.diaPago=null;
+    if(!d.tipoFecha)   d.tipoFecha='fijo';
   });
   if(!estado.deudas.length){
     const demo=createDebt('Mi tarjeta');
@@ -561,7 +714,8 @@ let guardar=()=>{ estado.updatedAt=Date.now(); guardarLocal(); };
 function createDebt(name){
   return{id:uid(),name:name||'Nueva tarjeta',ea:28.14,
     tieneCuotaManejo:false,cuotaManejo:0,tieneSeguro:false,seguro:0,
-    purchases:[],paidMonths:{},abonos:{},color:'default'};
+    purchases:[],paidMonths:{},abonos:{},color:'default',
+    diaCorte:null,diaPago:null,tipoFecha:'fijo',proximoPago:null};
 }
 function createPurchase(desc,monto,cuotas,conInteres){
   return{id:uid(),desc:desc||'',monto:monto||0,cuotas:cuotas||1,conInteres:!!conInteres};
@@ -725,6 +879,35 @@ function buildPanel(d,activeSub){
         <span class="hint">ver extracto</span>
       </div>
     </div>
+    <div class="card">
+      <div class="card-head">Fechas de corte y pago</div>
+      <div class="fechas-grid">
+        <div class="fecha-field">
+          <label>Día de corte</label>
+          <input type="number" min="1" max="31" placeholder="ej: 15" value="${d.diaCorte||''}" data-debt="${d.id}" data-field="diaCorte" inputmode="numeric">
+          <span class="fecha-hint">Día del mes</span>
+        </div>
+        <div class="fecha-field">
+          <label>Día máx. pago</label>
+          <input type="number" min="1" max="31" placeholder="ej: 5" value="${d.diaPago||''}" data-debt="${d.id}" data-field="diaPago" inputmode="numeric">
+          <span class="fecha-hint">Día del mes</span>
+        </div>
+        <div class="fecha-tipo-row">
+          <label>Tipo de fecha:</label>
+          <select data-debt="${d.id}" data-field="tipoFecha">
+            <option value="fijo" ${(!d.tipoFecha||d.tipoFecha==='fijo')?'selected':''}>Fijo cada mes</option>
+            <option value="especifica" ${d.tipoFecha==='especifica'?'selected':''}>Fecha específica</option>
+          </select>
+        </div>
+        ${(()=>{
+          const prox=proximoPagoDeuda(d);
+          const dias=diasRestantes(prox);
+          if(!d.diaPago) return '';
+          const label=dias===null?'—':dias===0?'¡Hoy!':dias===1?'Mañana':dias<0?`Venció hace ${Math.abs(dias)} días`:`En ${dias} días`;
+          return `<div class="proxima-row"><span>Próximo pago</span><span>${fmtFecha(prox)} · ${label}</span></div>`;
+        })()}
+      </div>
+    </div>
     ${maxMes>0?`
     <div class="card">
       <div class="card-head">Resumen total</div>
@@ -813,6 +996,7 @@ function rebuildAll(){
     container.appendChild(buildPanel(d,activeSubs[d.id]||'resumen'));
     attachListeners(d);updateProgress(d);
   });
+  renderGlobalBanner();
 }
 function rebuildDebt(d,keepSub){
   const old=document.getElementById('panel-'+d.id);
@@ -822,6 +1006,7 @@ function rebuildDebt(d,keepSub){
   if(wasActive)newPanel.classList.add('active');
   if(old)old.replaceWith(newPanel);else document.getElementById('panels').appendChild(newPanel);
   attachListeners(d);updateProgress(d);
+  renderGlobalBanner();
 }
 
 /* ── listeners ── */
@@ -834,6 +1019,24 @@ function attachListeners(d){
       const sub=e.currentTarget.dataset.sub;
       panel.querySelectorAll('.sub-btn').forEach(b=>b.classList.toggle('active',b.dataset.sub===sub));
       panel.querySelectorAll('.sub-section').forEach(s=>s.classList.toggle('active',s.dataset.sub===sub));
+    });
+  });
+
+  // Fecha inputs (diaCorte, diaPago)
+  panel.querySelectorAll('input[data-field="diaCorte"], input[data-field="diaPago"]').forEach(el=>{
+    el.addEventListener('change',e=>{
+      const field=e.target.dataset.field;
+      let val=parseInt(e.target.value)||null;
+      if(val!==null) val=Math.max(1,Math.min(31,val));
+      d[field]=val;
+      guardar();rebuildDebt(d);renderGlobalBanner();
+    });
+  });
+  // tipoFecha select
+  panel.querySelectorAll('select[data-field="tipoFecha"]').forEach(el=>{
+    el.addEventListener('change',e=>{
+      d.tipoFecha=e.target.value;
+      guardar();rebuildDebt(d);renderGlobalBanner();
     });
   });
 
@@ -970,6 +1173,7 @@ document.getElementById('addTabBtn').addEventListener('click',()=>{
 cargarLocal();
 renderTabs();
 rebuildAll();
+renderGlobalBanner();
 document.getElementById('loadingOverlay').classList.add('hidden');
 
 if('serviceWorker' in navigator &&(location.protocol==='https:'||location.hostname==='localhost')){
@@ -1075,9 +1279,12 @@ function aplicarRemoto(remoto){
   estado=remoto;
   // asegurar campos nuevos en deudas viejas
   estado.deudas.forEach(d=>{
-    if(!d.paidMonths) d.paidMonths={};
-    if(!d.abonos)     d.abonos={};
-    if(!d.purchases)  d.purchases=[];
+    if(!d.paidMonths)   d.paidMonths={};
+    if(!d.abonos)       d.abonos={};
+    if(!d.purchases)    d.purchases=[];
+    if(d.diaCorte===undefined) d.diaCorte=null;
+    if(d.diaPago===undefined)  d.diaPago=null;
+    if(!d.tipoFecha)   d.tipoFecha='fijo';
   });
   estado.activaId=estado.deudas.find(p=>p.id===idActiva)?idActiva:estado.deudas[0].id;
   guardarLocal();
@@ -1088,6 +1295,7 @@ function aplicarRemoto(remoto){
     container.appendChild(buildPanel(d,activeSubs[d.id]||'resumen'));
     attachListeners(d);updateProgress(d);
   });
+  renderGlobalBanner();
 }
 </script>
 </body>
